@@ -5,6 +5,8 @@ const app = express();
 app.use(cors({
   origin: 'https://zippy-paprenjak-67a3a7.netlify.app'
 }));
+  origin: 'https://zippy-paprenjak-67a3a7.netlify.app'
+}));
 app.use(express.json());
 
 const pool = new Pool({
