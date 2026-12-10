@@ -13,6 +13,19 @@ const pool = new Pool({
 
 app.get('/', (req, res) => {
   res.send('Lucky Numbers 888 Server is Running!');
+}); 
+app.post('/api/bets', async (req, res) => {
+  const { game, numbers, amount, name, link } = req.body;
+  try {
+    const result = await pool.query(
+      'INSERT INTO bets (game, numbers, amount, name, link) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [game, numbers, amount, name, link]
+    );
+    res.json({ success: true, bet: result.rows[0] });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Ito ang API para makuha ang lahat ng taya (para sa Admin)
