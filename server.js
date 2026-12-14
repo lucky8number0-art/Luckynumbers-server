@@ -15,7 +15,6 @@ app.get('/', (req, res) => {
   res.send('Lucky Numbers 888 Server is Running!');
 });
 
-// Generate ticket number only
 function generateTicket() {
   const date = new Date();
   const yyyy = date.getFullYear();
@@ -27,7 +26,7 @@ function generateTicket() {
 
 // POST bets — auto-generate ticket (PENDING status)
 app.post('/api/bets', async (req, res) => {
-  const { game, numbers, amount, name, link } = req.body;
+  const { game, numbers, amount, name, phone } = req.body;
   const ticketNum = generateTicket();
   const now = new Date();
   const phtDate = new Date(now.getTime() + 8 * 3600000);
@@ -36,9 +35,9 @@ app.post('/api/bets', async (req, res) => {
 
   try {
     const result = await pool.query(
-      `INSERT INTO bets (game, numbers, amount, name, link, ticket_number, status, draw_date, draw_time) 
+      `INSERT INTO bets (game, numbers, amount, name, phone, ticket_number, status, draw_date, draw_time) 
        VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7, $8) RETURNING *`,
-      [game, numbers, amount, name, link, ticketNum, drawDate, drawTime]
+      [game, numbers, amount, name, phone || 'N/A', ticketNum, drawDate, drawTime]
     );
     res.json({ success: true, bet: result.rows[0], ticket: ticketNum });
   } catch (err) {
@@ -57,12 +56,12 @@ app.get('/api/bets', async (req, res) => {
   }
 });
 
-// GET tickets by Facebook Link (for My Tickets)
-app.get('/api/tickets/:fbLink', async (req, res) => {
+// GET tickets by Facebook Name (for My Tickets)
+app.get('/api/tickets/:fbName', async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT * FROM bets WHERE link = $1 ORDER BY created_at DESC',
-      [req.params.fbLink]
+      'SELECT * FROM bets WHERE LOWER(name) LIKE LOWER($1) ORDER BY created_at DESC',
+      [`%${req.params.fbName}%`]
     );
     res.json(result.rows);
   } catch (err) {
