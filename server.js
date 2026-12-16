@@ -15,6 +15,7 @@ app.get('/', (req, res) => {
   res.send('Lucky Numbers 888 Server is Running!');
 });
 
+// Generate ticket number
 function generateTicket() {
   const date = new Date();
   const yyyy = date.getFullYear();
@@ -24,8 +25,29 @@ function generateTicket() {
   return `TKT-${yyyy}${mm}${dd}-${random}`;
 }
 
-// POST bets — auto-generate ticket (PENDING status)
-app.post('/api/bets', async (req, res) => {
+// Queue system
+let queue = [];
+let isProcessing = false;
+
+async function processQueue() {
+  if (isProcessing || queue.length === 0) return;
+  isProcessing = true;
+
+  while (queue.length > 0) {
+    const { req, res } = queue.shift();
+    try {
+      await saveBet(req, res);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: err.message });
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+
+  isProcessing = false;
+}
+
+async function saveBet(req, res) {
   const { game, numbers, amount, name, phone } = req.body;
   const ticketNum = generateTicket();
   const now = new Date();
@@ -33,17 +55,18 @@ app.post('/api/bets', async (req, res) => {
   const drawDate = phtDate.toISOString().split('T')[0];
   const drawTime = '9:00 PM';
 
-  try {
-    const result = await pool.query(
-      `INSERT INTO bets (game, numbers, amount, name, phone, ticket_number, status, draw_date, draw_time) 
-       VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7, $8) RETURNING *`,
-      [game, numbers, amount, name, phone || 'N/A', ticketNum, drawDate, drawTime]
-    );
-    res.json({ success: true, bet: result.rows[0], ticket: ticketNum });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
-  }
+  const result = await pool.query(
+    `INSERT INTO bets (game, numbers, amount, name, phone, ticket_number, status, draw_date, draw_time) 
+     VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7, $8) RETURNING *`,
+    [game, numbers, amount, name, phone || 'N/A', ticketNum, drawDate, drawTime]
+  );
+  res.json({ success: true, bet: result.rows[0], ticket: ticketNum });
+}
+
+// POST bets — save agad sa database + generate ticket (PENDING)
+app.post('/api/bets', async (req, res) => {
+  queue.push({ req, res });
+  processQueue();
 });
 
 // GET all bets (for Admin)
@@ -77,6 +100,16 @@ app.post('/api/verify/:id', async (req, res) => {
       [req.params.id]
     );
     res.json({ success: true, bet: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE bet (for Admin - tanggalin ang hindi nagbayad)
+app.delete('/api/bets/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM bets WHERE id = $1', [req.params.id]);
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
